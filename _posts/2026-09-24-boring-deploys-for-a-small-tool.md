@@ -46,7 +46,7 @@ On first start, a small entrypoint script creates the database if the volume is 
 The pipeline is `build → test → deploy`.
 
 1. **Build** the image once and tag it with the commit hash. That tag never moves, so "what is running" always has an exact answer.
-2. **Test** the same image twice. Unit tests run *inside* it, because it already contains the compiled tools and dependencies. A smoke test starts the container, waits for it to answer, and checks two things: Apache serves the frontend, and the login endpoint rejects a fake account with a proper error. After that comes full testing suite run.
+2. **Test** the same image twice. Unit tests run *inside* it, because it already contains the compiled tools and dependencies. A smoke test starts the container, waits for it to answer, and checks two things: Apache serves the frontend, and the login endpoint rejects a fake account with a proper error. After that comes the full test suite run.
 3. **Deploy** is a manual button, and only for tagged versions that are already merged into `main`. The job pulls the tested image and replaces the running container.
 
 <aside class="article-callout">

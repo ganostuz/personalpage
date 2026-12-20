@@ -10,6 +10,9 @@ social:
   linkedin: https://www.linkedin.com/in/stanislav-guzej/
 
 permalink: /writing/:title/
+# no theme: the site has its own layouts, and the default GitHub Pages theme's
+# assets/css/style.scss would build to the same path as assets/css/style.css
+theme: null
 future: false
 markdown: kramdown
 highlighter: rouge
@@ -29,4 +32,5 @@ exclude:
   - Gemfile
   - Gemfile.lock
   - WRITING.md
+  - README.md
   - vendor

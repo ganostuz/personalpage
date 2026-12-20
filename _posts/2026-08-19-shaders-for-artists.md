@@ -70,5 +70,5 @@ Now the triangles *are* the planes. The brow ridge, the side plane of the nose a
 - **Squint test without squinting.** Both views show what you are trying to see when you squint at a reference.
 - **Compare with the smooth version.** Switching between shaders shows how much of a face's form is carried by a few values and a few large planes.
 
-For shaders that suite your case you can visit [ShaderToy](https://www.shadertoy.com/) for inspiration or simply ask your favourite AI model. Of course if you want to you can always use classical approaches like [asaro head](https://sketchfab.com/3d-models/asaro-head-9d26548182f8465a8e97371a9170561e)
+For shaders that suit your case, you can visit [ShaderToy](https://www.shadertoy.com/) for inspiration or simply ask your favourite AI model. And of course, you can always use classical approaches like the [Asaro head](https://sketchfab.com/3d-models/asaro-head-9d26548182f8465a8e97371a9170561e).
 
