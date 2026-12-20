@@ -282,7 +282,8 @@ code { padding: 0.1rem 0.28rem; background: var(--surface-strong); color: var(--
   .writing-item { grid-template-columns: 8rem minmax(0, 1fr); }
   .writing-item > .text-link { grid-column: 2; justify-self: start; }
   .about-layout { grid-template-columns: 1fr; grid-template-rows: none; gap: 2rem; }
-  .about-side { grid-row: auto; }
+  /* phones: photo and "At a glance" first, then the text */
+  .about-side { grid-row: auto; order: -1; }
   .about-layout > .about-section { margin-top: 2rem; }
   .about-photo { width: min(15rem, 70%); }
   .about-photo::after { inset: 0.6rem -0.6rem -0.6rem 0.6rem; }
@@ -317,4 +318,56 @@ code { padding: 0.1rem 0.28rem; background: var(--surface-strong); color: var(--
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: 0.01ms !important; transition-delay: 0ms !important; }
   .motion-ready [data-reveal] { opacity: 1; transform: none; }
+}
+
+/* ---------- phone layout ---------- */
+.details-toggle { display: none; }
+@media (max-width: 760px) {
+  /* the header holds the bottom tab bar, so it must sit above the page content */
+  .site-header { z-index: 40; }
+  .hero { min-height: auto; padding-top: 3rem; padding-bottom: 3.5rem; }
+  .social-links { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+  .social-link { padding: 0.55rem 0.85rem; border: 1px solid var(--line); border-radius: 2rem; }
+  /* code wraps instead of scrolling sideways */
+  .article-body pre, .article-body pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
+
+@media (max-width: 760px) {
+  /* tables wrap inside the column instead of scrolling sideways */
+  .article-body table { display: table; overflow: visible; white-space: normal; font-size: 0.74em; }
+  .article-body th, .article-body td { padding: 0.55rem 0.35rem; overflow-wrap: normal; }
+  .article-body th { font-size: 0.85em; letter-spacing: 0; }
+}
+
+@media (max-width: 760px) {
+  /* menu: tab bar at the bottom, in reach of the thumb */
+  body { padding-bottom: 4.2rem; }
+  .site-header { grid-template-columns: 1fr auto; }
+  .site-header nav { position: fixed; z-index: 30; right: 0; bottom: 0; left: 0; grid-column: auto; grid-row: auto; padding: 0 0 env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--background) 94%, transparent); backdrop-filter: blur(8px); overflow: visible; }
+  .nav-list { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; font-size: 0.74rem; }
+  .nav-list a { display: block; padding: 0.95rem 0 0.8rem; text-align: center; }
+  .nav-list a.active { color: var(--accent-deep); box-shadow: inset 0 2px 0 var(--accent); }
+  .nav-list a.active::after { display: none; }
+  .theme-toggle { grid-column: 2; grid-row: 1; }
+
+  /* experience: every role visible as a timeline, nothing to tap */
+  .experience { display: block; min-height: 0; }
+  .experience-tabs { display: none; }
+  .experience-panel, .experience-panel[hidden] { position: relative; display: block; max-width: none; margin-left: 0.3rem; padding: 0 0 2rem 1.4rem; border-left: 2px solid var(--line); animation: none; }
+  .experience-panel::before { position: absolute; top: 0.45rem; left: -0.4rem; width: 0.7rem; height: 0.7rem; border: 2px solid var(--accent); border-radius: 50%; background: var(--background); content: ""; }
+  .experience-panel:last-child { padding-bottom: 0; border-left-color: transparent; }
+  .experience-panel ul { gap: 0.55rem; font-size: 0.94rem; }
+
+  /* home: project windows are decoration, drop them */
+  .project-visual { display: none; }
+
+  /* projects: card shows summary, tap to expand */
+  .project-card .project-details, .project-card .tag-list, .project-card > .muted, .project-card > .text-link { display: none; }
+  .project-card.details-open .project-details { display: grid; }
+  .project-card.details-open .tag-list { display: flex; }
+  .project-card.details-open > .muted { display: block; }
+  .project-card.details-open > .text-link { display: inline-flex; }
+  .details-toggle { display: flex; width: 100%; justify-content: space-between; margin-top: 0.6rem; padding: 0.7rem 0 0; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--accent); font-family: var(--mono); font-size: 0.72rem; cursor: pointer; }
+  .details-toggle::after { content: "+"; }
+  .details-open .details-toggle::after { content: "−"; }
 }
