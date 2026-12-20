@@ -152,7 +152,18 @@ h1, h2, h3 { line-height: 1.2; }
 .about-page { max-width: 64rem; }
 .about-header { max-width: 43rem; margin-bottom: 3rem; }
 .about-header .page-intro { margin-bottom: 0; }
-.about-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(14rem, 0.7fr); gap: clamp(2.5rem, 7vw, 6rem); align-items: start; }
+.about-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(14rem, 0.7fr); grid-template-rows: auto 1fr; column-gap: clamp(2.5rem, 7vw, 6rem); align-items: start; }
+/* the photo column spans the main text and "Other activities", so the section follows the text directly */
+.about-side { display: grid; grid-row: span 2; gap: 2.25rem; }
+.about-layout > .about-section { grid-column: 1; }
+
+/* portrait with a thin border and an offset accent outline, like the project windows */
+.photo-frame { position: relative; isolation: isolate; margin: 0; }
+.photo-frame img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 0.2rem; }
+.photo-frame::after { position: absolute; z-index: -1; inset: 0.85rem -0.85rem -0.85rem 0.85rem; border: 1px solid var(--accent); border-radius: 0.2rem; content: ""; transition: transform var(--motion-medium) var(--ease-out); }
+.photo-frame:hover::after { transform: translate(-0.3rem, -0.3rem); }
+.avatar { display: block; border-radius: 50%; box-shadow: 0 0 0 4px var(--background), 0 0 0 5px var(--accent); }
+.contact-avatar { width: 6.5rem; height: 6.5rem; margin: 0 auto 1.8rem; }
 .about-copy { max-width: 42rem; }
 .about-facts { padding: 1.25rem; border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 88%, transparent); transition: border-color var(--motion-medium) ease, transform var(--motion-medium) var(--ease-out), box-shadow var(--motion-medium) ease; }
 .facts-label { margin-bottom: 1rem; color: var(--accent); font-family: var(--mono); font-size: 0.7rem; text-transform: uppercase; }
@@ -270,7 +281,11 @@ code { padding: 0.1rem 0.28rem; background: var(--surface-strong); color: var(--
   .featured-project-reverse .mock-window-code pre { padding-left: 2.2rem; }
   .writing-item { grid-template-columns: 8rem minmax(0, 1fr); }
   .writing-item > .text-link { grid-column: 2; justify-self: start; }
-  .about-layout { grid-template-columns: 1fr; gap: 2rem; }
+  .about-layout { grid-template-columns: 1fr; grid-template-rows: none; gap: 2rem; }
+  .about-side { grid-row: auto; }
+  .about-layout > .about-section { margin-top: 2rem; }
+  .about-photo { width: min(15rem, 70%); }
+  .about-photo::after { inset: 0.6rem -0.6rem -0.6rem 0.6rem; }
   .about-facts { max-width: 30rem; }
 }
 
