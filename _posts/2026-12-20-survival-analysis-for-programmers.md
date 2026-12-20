@@ -1,4 +1,5 @@
 ---
+date: 2026-12-20 14:00:00 +0100
 title: Survival analysis for programmers
 description: Censoring explained on a tiny made-up dataset you can check by hand, and where the Poisson process and the exponential distribution fit in.
 topic: Healthcare informatics

@@ -1,4 +1,5 @@
 ---
+date: 2026-12-20 11:00:00 +0100
 title: "Shaders for artists: values and planes"
 description: Two short fragment shaders that simplify values of object, into a few flat values and a few flat planes.
 topic: Graphics programming

@@ -1,4 +1,5 @@
 ---
+date: 2026-12-20 13:00:00 +0100
 title: The reality of healthcare data
 description: At school we usually learn on tidy data. Reality is different, though. Data are nearly always messy.
 topic: Healthcare informatics

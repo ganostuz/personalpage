@@ -1,4 +1,5 @@
 ---
+date: 2026-12-20 10:00:00 +0100
 title: Looking back at Referencer
 description: What my secondary-school C++ and OpenGL project taught me, and what I would do differently today.
 topic: Graphics programming
