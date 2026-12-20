@@ -67,8 +67,6 @@ h1, h2, h3 { line-height: 1.2; }
 .social-links { display: flex; flex-wrap: wrap; gap: 0.65rem 1.3rem; margin: 0; padding: 0; list-style: none; }
 .social-link { display: inline-flex; align-items: center; gap: 0.45rem; color: var(--text); font-family: var(--mono); font-size: 0.75rem; text-decoration: none; transition: color var(--motion-fast) ease, transform var(--motion-fast) var(--ease-out); }
 .social-link svg { width: 1.05rem; height: 1.05rem; flex: none; fill: currentColor; transition: transform var(--motion-fast) var(--ease-out); }
-.social-link small { color: var(--muted); font-size: 0.64rem; }
-.social-link-placeholder { color: var(--muted); cursor: default; }
 
 .content-section { max-width: 64rem; padding-top: clamp(4.5rem, 9vw, 7rem); padding-bottom: clamp(4.5rem, 9vw, 7rem);}
 .numbered-heading { display: flex; align-items: center; gap: 1.2rem; margin-bottom: 2.8rem; }
@@ -123,6 +121,8 @@ h1, h2, h3 { line-height: 1.2; }
 .mock-window-code pre { margin: 0; padding: 2.2rem; border: 0; background: transparent; color: var(--muted); font-family: var(--mono); font-size: clamp(0.65rem, 1.25vw, 0.82rem); line-height: 1.85; }
 .mock-window-code pre span, .mock-window-code pre b { color: var(--accent-deep); font-weight: 600; }
 .mock-window-code pre em { color: var(--text); font-style: normal; }
+/* the copy overlaps the visual by one grid column (1/7 of the visual) */
+.featured-project-reverse .mock-window-code pre { padding-left: calc(100% / 7 + 2.2rem); }
 .text-link, .section-link { color: var(--accent); font-family: var(--mono); font-size: 0.74rem; text-decoration: none; transition: color var(--motion-fast) ease, transform var(--motion-fast) var(--ease-out); }
 .text-link span, .section-link span { display: inline-block; transition: transform var(--motion-fast) var(--ease-out); }
 .text-link:hover, .section-link:hover { text-decoration: underline; }
@@ -202,6 +202,7 @@ code { padding: 0.1rem 0.28rem; background: var(--surface-strong); color: var(--
 .article-body table { width: 100%; margin: 0 0 1.45rem; border-collapse: collapse; font-family: var(--sans); font-size: 0.82em; }
 .article-body th, .article-body td { padding: 0.7rem 0.75rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .article-body th { color: var(--accent-deep); font-family: var(--mono); font-size: 0.8em; letter-spacing: 0.03em; text-transform: uppercase; }
+.article-body img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); }
 .highlight .c, .highlight .c1, .highlight .cm { color: var(--muted); }
 .highlight .k, .highlight .kd, .highlight .kn, .highlight .nt { color: var(--accent-deep); font-weight: 650; }
 .highlight .s, .highlight .s1, .highlight .s2 { color: var(--accent); }
@@ -266,6 +267,7 @@ code { padding: 0.1rem 0.28rem; background: var(--surface-strong); color: var(--
   .featured-project-copy .project-description { background: var(--surface-raised); }
   .project-tech, .featured-project-reverse .project-tech { justify-content: flex-start; }
   .mock-window { min-height: 19rem; opacity: 0.82; }
+  .featured-project-reverse .mock-window-code pre { padding-left: 2.2rem; }
   .writing-item { grid-template-columns: 8rem minmax(0, 1fr); }
   .writing-item > .text-link { grid-column: 2; justify-self: start; }
   .about-layout { grid-template-columns: 1fr; gap: 2rem; }
@@ -285,7 +287,7 @@ code { padding: 0.1rem 0.28rem; background: var(--surface-strong); color: var(--
   .mock-window { min-height: 16rem; }
   .mock-content { gap: 0.7rem; padding: 1rem; }
   .mock-score strong { font-size: 1.8rem; }
-  .mock-window-code pre { padding: 1.2rem; }
+  .mock-window-code pre, .featured-project-reverse .mock-window-code pre { padding: 1.2rem; }
   .writing-item { display: block; }
   .writing-item .meta { margin-bottom: 0.55rem; }
   .writing-item > .text-link { display: inline-block; margin-top: 0.7rem; }
