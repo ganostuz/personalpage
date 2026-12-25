@@ -191,12 +191,254 @@
 
   const context = canvas.getContext('2d');
   const finePointer = window.matchMedia('(pointer: fine)');
-  const pointer = { x: 0, y: 0, active: false };
-  let dots = [];
+  const pointer = { x: 0, y: 0, active: false, dragging: false, lastX: 0, lastY: 0, lastCell: -1 };
   let animationFrame = 0;
   let isAnimating = false;
   let lastScrollY = window.scrollY;
   let scrollMomentum = 0;
+
+  // background effects: twinkling stars (parked for now) and breathing waves
+  const starsEnabled = false;
+  const wavesEnabled = true;
+
+  // The dots belong to the page, not the screen: one dot per cell of a page-sized grid, so they
+  // scroll away with the content. Only the rows in view are simulated and drawn.
+  const grid = { spacing: 0, cols: 0, rows: 0 };
+  const gridArrays = [
+    ['offsetX', Float32Array, 0],
+    ['offsetY', Float32Array, 0],
+    ['velocityX', Float32Array, 0],
+    ['velocityY', Float32Array, 0],
+    ['arrival', Float64Array, -Infinity], // when the wave last reached this dot
+    ['directionX', Float32Array, 0],      // which way that wave was travelling
+    ['directionY', Float32Array, 0],
+    ['slowness', Float32Array, 1],        // uneven terrain that bends the wave fronts
+  ];
+
+  const sizeGrid = (cols, rows, keepState) => {
+    gridArrays.forEach(([key, Type, initial]) => {
+      const array = new Type(cols * rows).fill(initial);
+      if (keepState && grid[key]) array.set(grid[key]);
+      grid[key] = array;
+    });
+    grid.cols = cols;
+    grid.rows = rows;
+  };
+
+  const pageRows = () => Math.ceil((Math.max(document.documentElement.scrollHeight, window.innerHeight) - grid.spacing / 2) / grid.spacing) + 2;
+
+  // a few long, randomly oriented sine waves summed: smooth hills and valleys, value about -1..1
+  const shapeTerrain = () => {
+    const { cols, spacing, slowness } = grid;
+    const waves = Array.from({ length: 4 }, () => {
+      const angle = Math.random() * Math.PI * 2;
+      const frequency = (Math.PI * 2) / (180 + Math.random() * 320);
+      return { fx: Math.cos(angle) * frequency, fy: Math.sin(angle) * frequency, phase: Math.random() * Math.PI * 2 };
+    });
+    for (let cell = 0; cell < slowness.length; cell += 1) {
+      const x = (cell % cols) * spacing;
+      const y = Math.floor(cell / cols) * spacing;
+      const height = waves.reduce((sum, wave) => sum + Math.sin(x * wave.fx + y * wave.fy + wave.phase), 0) / waves.length;
+      slowness[cell] = 1 + 0.75 * height;
+    }
+  };
+
+  // minimal binary heap ordered by the first item of each entry (a time)
+  const createHeap = () => {
+    let items = [];
+    return {
+      size: () => items.length,
+      peek: () => items[0],
+      clear: () => { items = []; },
+      push(entry) {
+        items.push(entry);
+        let index = items.length - 1;
+        while (index > 0) {
+          const parent = (index - 1) >> 1;
+          if (items[parent][0] <= items[index][0]) break;
+          [items[parent], items[index]] = [items[index], items[parent]];
+          index = parent;
+        }
+      },
+      pop() {
+        const top = items[0];
+        const last = items.pop();
+        if (items.length > 0) {
+          items[0] = last;
+          let index = 0;
+          for (;;) {
+            const left = index * 2 + 1;
+            const right = left + 1;
+            let smallest = index;
+            if (left < items.length && items[left][0] < items[smallest][0]) smallest = left;
+            if (right < items.length && items[right][0] < items[smallest][0]) smallest = right;
+            if (smallest === index) break;
+            [items[smallest], items[index]] = [items[index], items[smallest]];
+            index = smallest;
+          }
+        }
+        return top;
+      },
+    };
+  };
+
+  // Breathing waves. A dot that is reached breathes once (a quick inhale, slower exhale) and
+  // wakes its neighbours, then rests for a while. Resting dots can't be woken, so every wave
+  // only travels into dots not activated yet, and waves that meet cancel out. Waves start from
+  // ragged seed shapes every few seconds, from a mouse click, or along a mouse drag.
+  const waveDuration = 1500;   // one dot's breath as the wave passes, ms
+  const cellTravelTime = 110;  // average time for the wave to move one dot, ms
+  const restTime = 2200;       // after being reached, a dot ignores waves for this long, ms
+  const seedHold = 550;        // a seed shape breathes this long before its wave leaves, ms
+  const waveQueue = createHeap();
+  let lastWaveTick = 0;
+  let nextSeedAt = performance.now() + 1200;
+
+  const wake = (time, cell, directionX, directionY, hold = 0) => {
+    waveQueue.push([time, cell, directionX, directionY, hold]);
+  };
+
+  const spreadWaves = (now) => {
+    const { cols, rows, arrival, directionX, directionY, slowness } = grid;
+
+    while (waveQueue.size() > 0 && waveQueue.peek()[0] <= now) {
+      const [time, cell, waveX, waveY, hold] = waveQueue.pop();
+      if (cell >= arrival.length || time - arrival[cell] < restTime) continue;
+      arrival[cell] = time;
+      directionX[cell] = waveX;
+      directionY[cell] = waveY;
+
+      const col = cell % cols;
+      const row = (cell - col) / cols;
+      for (let stepRow = -1; stepRow <= 1; stepRow += 1) {
+        for (let stepCol = -1; stepCol <= 1; stepCol += 1) {
+          if (stepCol === 0 && stepRow === 0) continue;
+          const nextCol = col + stepCol;
+          const nextRow = row + stepRow;
+          if (nextCol < 0 || nextRow < 0 || nextCol >= cols || nextRow >= rows) continue;
+          const next = nextCol + nextRow * cols;
+          const length = Math.hypot(stepCol, stepRow);
+          const nextTime = time + hold + cellTravelTime * length * slowness[next] * (0.8 + Math.random() * 0.4);
+          if (nextTime - arrival[next] < restTime) continue;
+
+          // the push direction follows the wave, smoothed with the direction it came from
+          const pushX = stepCol / length + waveX * 1.5;
+          const pushY = stepRow / length + waveY * 1.5;
+          const pushLength = Math.hypot(pushX, pushY) || 1;
+          wake(nextTime, next, pushX / pushLength, pushY / pushLength);
+        }
+      }
+    }
+  };
+
+  // grow a ragged seed shape by adding random dots from its edge; faster terrain is preferred,
+  // so the seed comes out lopsided and branching rather than round
+  const growSeed = (originCol, originRow, cellCount) => {
+    const { cols, rows, slowness } = grid;
+    const taken = new Set([originCol + originRow * cols]);
+    const edge = [[originCol, originRow]];
+    const cells = [];
+    while (edge.length > 0 && cells.length < cellCount) {
+      const pick = Math.floor(Math.random() * edge.length);
+      const [col, row] = edge[pick];
+      edge[pick] = edge[edge.length - 1];
+      edge.pop();
+      const chance = 0.2 + 0.8 * (1.75 - slowness[col + row * cols]) / 1.5;
+      if (cells.length > 0 && Math.random() > chance) continue;
+      cells.push([col, row]);
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([stepCol, stepRow]) => {
+        const nextCol = col + stepCol;
+        const nextRow = row + stepRow;
+        const key = nextCol + nextRow * cols;
+        if (nextCol < 0 || nextRow < 0 || nextCol >= cols || nextRow >= rows || taken.has(key)) return;
+        taken.add(key);
+        edge.push([nextCol, nextRow]);
+      });
+    }
+    return cells;
+  };
+
+  // one to three seed shapes somewhere in view, a little apart in time
+  const plantSeeds = (now) => {
+    shapeTerrain();
+    const { cols, rows, spacing } = grid;
+    const firstRow = Math.max(0, Math.floor(window.scrollY / spacing));
+    const visibleRows = Math.ceil(window.innerHeight / spacing);
+    const seedCount = 1 + Math.floor(Math.random() * 3);
+
+    for (let seed = 0; seed < seedCount; seed += 1) {
+      const delay = seed === 0 ? 0 : Math.random() * 2500;
+      const originCol = Math.floor(Math.random() * cols);
+      const originRow = Math.min(rows - 1, firstRow + Math.floor(Math.random() * visibleRows));
+      growSeed(originCol, originRow, 25 + Math.floor(Math.random() * 35)).forEach(([col, row]) => {
+        const length = Math.hypot(col - originCol, row - originRow) || 1;
+        wake(now + delay + Math.random() * 250, col + row * cols, (col - originCol) / length, (row - originRow) / length, seedHold);
+      });
+    }
+  };
+
+  const tickWaves = (now) => {
+    if (!wavesEnabled || !grid.cols) return;
+    // the loop was paused (hidden tab, idle phone): drop waves instead of replaying them at once
+    if (now - lastWaveTick > 400) waveQueue.clear();
+    lastWaveTick = now;
+    if (now >= nextSeedAt) {
+      plantSeeds(now);
+      nextSeedAt = now + 5000 + Math.random() * 5000;
+    }
+    spreadWaves(now);
+  };
+
+  const cellAt = (clientX, clientY) => {
+    const { spacing, cols, rows } = grid;
+    const col = Math.round((clientX - spacing / 2) / spacing);
+    const row = Math.round((clientY + window.scrollY - spacing / 2) / spacing);
+    if (col < 0 || row < 0 || col >= cols || row >= rows) return -1;
+    return col + row * cols;
+  };
+
+  // clicking starts a ring; dragging wakes the dots under the cursor, pushed the way it moves
+  const stirWaves = (clientX, clientY) => {
+    const cell = cellAt(clientX, clientY);
+    if (cell < 0 || cell === pointer.lastCell) return;
+    const moveX = clientX - pointer.lastX;
+    const moveY = clientY - pointer.lastY;
+    const moveLength = Math.hypot(moveX, moveY) || 1;
+    pointer.lastCell = cell;
+    pointer.lastX = clientX;
+    pointer.lastY = clientY;
+    wake(performance.now(), cell, moveX / moveLength, moveY / moveLength);
+  };
+
+  // inhale is quick (25% of the breath), exhale slower; both ease in and out
+  const waveEnvelope = (progress) => (progress < 0.25
+    ? Math.sin(Math.PI / 2 * progress / 0.25) ** 2
+    : Math.cos(Math.PI / 2 * (progress - 0.25) / 0.75) ** 2);
+
+  const maxPulses = 3;
+  const pulses = new Map();
+  let nextPulseAt = 0;
+
+  const startPulses = (now) => {
+    if (!starsEnabled || !grid.cols) return;
+    pulses.forEach((pulse, cell) => {
+      if (now - pulse.start >= pulse.duration) pulses.delete(cell);
+    });
+    if (now < nextPulseAt || pulses.size >= maxPulses) return;
+
+    const firstRow = Math.floor(window.scrollY / grid.spacing);
+    const row = firstRow + Math.floor(Math.random() * Math.ceil(window.innerHeight / grid.spacing));
+    const cell = row * grid.cols + Math.floor(Math.random() * grid.cols);
+    if (cell >= grid.offsetX.length || pulses.has(cell)) return;
+    pulses.set(cell, { start: now, duration: 1200 + Math.random() * 800 });
+    nextPulseAt = now + 600 + Math.random() * 1400;
+  };
+
+  const fitGridToPage = () => {
+    if (!grid.cols) return;
+    const rows = pageRows();
+    if (rows > grid.rows) sizeGrid(grid.cols, rows, true);
+  };
 
   const resizeDotGrid = () => {
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -210,69 +452,141 @@
     canvas.style.height = `${height}px`;
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 
-    dots = [];
-    for (let x = spacing / 2; x < width; x += spacing) {
-      for (let y = spacing / 2; y < height; y += spacing) {
-        dots.push({ x, y, offsetX: 0, offsetY: 0, velocityX: 0, velocityY: 0 });
-      }
+    const cols = Math.ceil((width - spacing / 2) / spacing);
+    if (spacing !== grid.spacing || cols !== grid.cols) {
+      grid.spacing = spacing;
+      sizeGrid(cols, pageRows(), false);
+      shapeTerrain();
+      waveQueue.clear();
+      pulses.clear();
+    } else {
+      fitGridToPage();
     }
   };
 
   const drawDotGrid = (interactive) => {
-    context.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    context.clearRect(0, 0, width, height);
+    if (!grid.cols) return false;
+
     const influenceRadius = 125;
     const darkMode = root.dataset.theme === 'dark';
     const dotColor = darkMode ? '142, 213, 179' : '29, 105, 81';
+    const dotRgb = darkMode ? [142, 213, 179] : [29, 105, 81];
+    const crestRgb = darkMode ? [214, 252, 234] : [0, 150, 102];
+    const starBlue = darkMode ? '150, 190, 255' : '40, 105, 215';
     const baseOpacity = darkMode ? 0.1 : 0.13;
+    const now = performance.now();
+    const scrollY = window.scrollY;
+    const { spacing, cols, rows, offsetX, offsetY, velocityX, velocityY, arrival, directionX, directionY } = grid;
+    const firstRow = Math.max(0, Math.floor((scrollY - spacing) / spacing));
+    const lastRow = Math.min(rows - 1, Math.ceil((scrollY + height) / spacing));
     let particlesMoving = false;
 
-    dots.forEach((dot) => {
-      const currentX = dot.x + dot.offsetX;
-      const currentY = dot.y + dot.offsetY;
-      const deltaX = pointer.x - currentX;
-      const deltaY = pointer.y - currentY;
-      const distance = Math.hypot(deltaX, deltaY);
-      const influence = pointer.active && distance < influenceRadius ? 1 - distance / influenceRadius : 0;
+    for (let row = firstRow; row <= lastRow; row += 1) {
+      const pageY = spacing / 2 + row * spacing;
+      const screenY = pageY - scrollY;
 
-      if (interactive) {
-        if (Math.abs(scrollMomentum) > 0.01) {
-          dot.velocityY -= scrollMomentum * 0.07;
-          dot.velocityX += Math.sin(dot.y * 0.035) * scrollMomentum * 0.006;
+      for (let col = 0; col < cols; col += 1) {
+        const cell = col + row * cols;
+        const screenX = spacing / 2 + col * spacing;
+        const currentX = screenX + offsetX[cell];
+        const currentY = screenY + offsetY[cell];
+        const deltaX = pointer.x - currentX;
+        const deltaY = pointer.y - currentY;
+        const distance = Math.hypot(deltaX, deltaY);
+        const influence = pointer.active && distance < influenceRadius ? 1 - distance / influenceRadius : 0;
+
+        if (interactive) {
+          if (Math.abs(scrollMomentum) > 0.01) {
+            velocityY[cell] -= scrollMomentum * 0.07;
+            velocityX[cell] += Math.sin(pageY * 0.035) * scrollMomentum * 0.006;
+          }
+
+          if (influence > 0 && distance > 0) {
+            const gravity = influence * 0.42;
+            velocityX[cell] += deltaX / distance * gravity;
+            velocityY[cell] += deltaY / distance * gravity;
+          }
+
+          velocityX[cell] += -offsetX[cell] * 0.055;
+          velocityY[cell] += -offsetY[cell] * 0.055;
+          velocityX[cell] *= 0.86;
+          velocityY[cell] *= 0.86;
+          offsetX[cell] += velocityX[cell];
+          offsetY[cell] += velocityY[cell];
+
+          const displacement = Math.hypot(offsetX[cell], offsetY[cell]);
+          if (displacement > 18) {
+            offsetX[cell] = offsetX[cell] / displacement * 18;
+            offsetY[cell] = offsetY[cell] / displacement * 18;
+          }
+
+          particlesMoving = particlesMoving || displacement > 0.03 || Math.abs(velocityX[cell]) > 0.03 || Math.abs(velocityY[cell]) > 0.03;
         }
 
-        if (influence > 0 && distance > 0) {
-          const gravity = influence * 0.42;
-          dot.velocityX += deltaX / distance * gravity;
-          dot.velocityY += deltaY / distance * gravity;
+        // the wave: a bright crest that pushes the dot forward, then lets it swing back a little
+        const waveProgress = interactive && wavesEnabled ? (now - arrival[cell]) / waveDuration : 1;
+        const lift = waveProgress > 0 && waveProgress < 1 ? waveEnvelope(waveProgress) : 0;
+        const ripple = lift > 0 ? Math.sin(Math.PI * 2 * waveProgress) * (1 - waveProgress) * 5 : 0;
+        const drawX = currentX + directionX[cell] * ripple;
+        const drawY = currentY + directionY[cell] * ripple;
+        const color = lift > 0
+          ? dotRgb.map((channel, index) => Math.round(channel + (crestRgb[index] - channel) * lift * 0.8)).join(', ')
+          : dotColor;
+
+        if (lift > 0.15) {
+          context.beginPath();
+          context.arc(drawX, drawY, 1.6 + lift * 3.4, 0, Math.PI * 2);
+          context.fillStyle = `rgba(${color}, ${lift * (darkMode ? 0.09 : 0.07)})`;
+          context.fill();
         }
 
-        dot.velocityX += -dot.offsetX * 0.055;
-        dot.velocityY += -dot.offsetY * 0.055;
-        dot.velocityX *= 0.86;
-        dot.velocityY *= 0.86;
-        dot.offsetX += dot.velocityX;
-        dot.offsetY += dot.velocityY;
+        context.beginPath();
+        context.arc(drawX, drawY, 1.05 + influence * 0.85 + lift * 0.95, 0, Math.PI * 2);
+        context.fillStyle = `rgba(${color}, ${baseOpacity + influence * 0.34 + lift * 0.42})`;
+        context.fill();
 
-        const displacement = Math.hypot(dot.offsetX, dot.offsetY);
-        if (displacement > 18) {
-          dot.offsetX = dot.offsetX / displacement * 18;
-          dot.offsetY = dot.offsetY / displacement * 18;
-        }
+        const pulse = interactive && pulses.size > 0 ? pulses.get(cell) : undefined;
+        if (!pulse) continue;
+        const pulseProgress = (now - pulse.start) / pulse.duration;
+        if (pulseProgress <= 0 || pulseProgress >= 1) continue;
 
-        particlesMoving = particlesMoving || displacement > 0.03 || Math.abs(dot.velocityX) > 0.03 || Math.abs(dot.velocityY) > 0.03;
+        // twinkle: soft rise and fall, small white core fading through blue to the dot green
+        const twinkle = Math.sin(Math.PI * pulseProgress) ** 2;
+        const starRadius = 1.2 + twinkle * 2.8;
+        const star = context.createRadialGradient(drawX, drawY, 0, drawX, drawY, starRadius);
+        star.addColorStop(0, `rgba(255, 255, 255, ${twinkle * 0.95})`);
+        star.addColorStop(0.3, `rgba(${starBlue}, ${twinkle * 0.8})`);
+        star.addColorStop(0.65, `rgba(${dotColor}, ${twinkle * 0.35})`);
+        star.addColorStop(1, `rgba(${dotColor}, 0)`);
+        context.beginPath();
+        context.arc(drawX, drawY, starRadius, 0, Math.PI * 2);
+        context.fillStyle = star;
+        context.fill();
+
+        // faint four-point sparkle
+        const spike = starRadius * 1.7;
+        context.beginPath();
+        context.moveTo(drawX - spike, drawY);
+        context.lineTo(drawX + spike, drawY);
+        context.moveTo(drawX, drawY - spike);
+        context.lineTo(drawX, drawY + spike);
+        context.lineWidth = 0.6;
+        context.strokeStyle = `rgba(${starBlue}, ${twinkle * 0.4})`;
+        context.stroke();
       }
-
-      context.beginPath();
-      context.arc(dot.x + dot.offsetX, dot.y + dot.offsetY, 1.05 + influence * 0.85, 0, Math.PI * 2);
-      context.fillStyle = `rgba(${dotColor}, ${baseOpacity + influence * 0.34})`;
-      context.fill();
-    });
+    }
 
     return particlesMoving;
   };
 
   const animateDotGrid = () => {
     if (!isAnimating) return;
+    const now = performance.now();
+    startPulses(now);
+    tickWaves(now);
     const particlesMoving = drawDotGrid(true);
     scrollMomentum *= 0.86;
 
@@ -314,6 +628,20 @@
     pointer.x = event.clientX;
     pointer.y = event.clientY;
     pointer.active = true;
+    if (pointer.dragging && wavesEnabled && (event.buttons & 1)) stirWaves(event.clientX, event.clientY);
+  }, { passive: true });
+
+  window.addEventListener('pointerdown', (event) => {
+    if (!finePointer.matches || event.button !== 0 || !wavesEnabled || reducedMotion.matches) return;
+    pointer.dragging = true;
+    pointer.lastCell = -1;
+    pointer.lastX = event.clientX;
+    pointer.lastY = event.clientY;
+    stirWaves(event.clientX, event.clientY);
+  }, { passive: true });
+
+  window.addEventListener('pointerup', () => {
+    pointer.dragging = false;
   }, { passive: true });
 
   window.addEventListener('mouseout', (event) => {
@@ -332,6 +660,14 @@
     scrollMomentum = Math.max(-5, Math.min(5, scrollMomentum + scrollDelta * 0.045));
     updateDotGridState();
   }, { passive: true });
+
+  // the page can grow without a window resize (images loading, project cards opening)
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(() => {
+      fitGridToPage();
+      updateDotGridState();
+    }).observe(document.body);
+  }
 
   reducedMotion.addEventListener('change', updateDotGridState);
   document.addEventListener('visibilitychange', updateDotGridState);
